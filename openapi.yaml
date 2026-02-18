@@ -1,0 +1,130 @@
+openapi: 3.0.3
+info:
+  title: Resource Generator API
+  description: |
+    API for the Cyber Security Resource Generator (RG).
+    This service allows users to request the creation of secure OCI images 
+    by injecting security mechanisms (like OpenC2 Agents or WAFs) into base images.
+  version: 1.0.0
+  contact:
+    name: Ivan Rodriguez
+    email: ivan.rodriguez@i2cat.net
+
+servers:
+  - url: http://localhost:8080
+    description: Resource Generator Controller
+paths:
+  /api/v1/resources/build:
+    post:
+      summary: Request a new Secure Image Build
+      description: Submits a job to inject security mechanisms into a base OCI image.
+      operationId: createBuild
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BuildRequest'
+      responses:
+        '202':
+          description: Build accepted and started (Async).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildJob'
+        '200':
+          description: Image already exists in catalogue (Cache hit).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildResult'
+
+  /api/v1/resources/build/{jobId}:
+    get:
+      summary: Get Build Status
+      description: Checks the progression of the image alteration process.
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Current status of the build.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildStatus'
+
+components:
+  schemas:
+    BuildRequest:
+      type: object
+      required:
+        - base_image
+        - security_mechanisms
+      properties:
+        base_image:
+          type: string
+          description: Reference to the OCI base image in the catalogue.
+          example: "ubuntu:24.04"
+        security_mechanisms:
+          type: array
+          description: List of security profiles/agents to inject.
+          items:
+            type: string
+            enum:
+              - "modsecurity-waf"
+              - "openc2-agent-java"
+              - "iptables-firewall"
+          example: ["modsecurity-waf", "openc2-agent-java"]
+        callback_url:
+          type: string
+          description: Optional URL to notify when finished (Webhooks).
+
+    BuildJob:
+      type: object
+      properties:
+        job_id:
+          type: string
+          example: "job-12345-xyz"
+        status:
+          type: string
+          example: "QUEUED"
+        estimated_time:
+          type: string
+          example: "2 minutes"
+
+    BuildStatus:
+      type: object
+      properties:
+        job_id:
+          type: string
+        status:
+          type: string
+          enum: ["QUEUED", "BUILDING", "COMPLETED", "FAILED"]
+          example: "BUILDING"
+        progress_percentage:
+          type: integer
+          example: 45
+        current_step:
+          type: string
+          example: "Injecting ModSecurity rules..."
+        result:
+          $ref: '#/components/schemas/BuildResult'
+
+    BuildResult:
+      type: object
+      properties:
+        final_image_ref:
+          type: string
+          description: The URL/Tag of the altered image in the Catalogue.
+          example: "registry.i2cat.net/secure-images/ubuntu-modsec:v1.0"
+        sbom_url:
+          type: string
+          description: Link to the generated SBOM (Software Bill of Materials).
+          example: "http://catalogue/sbom/ubuntu-modsec-v1.json"
+        created_at:
+          type: string
+          format: date-time
